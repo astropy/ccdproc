@@ -684,6 +684,7 @@ def test_subtract_dark(explicit_times, scale, exposure_keyword):
     assert dark_sub.header is not ccd_data.header
 
 
+# Test that exposure time info is not needed/used when dark scaling is disabled
 def test_subtract_dark_without_exposure_times():
     ccd_data = ccd_data_func()
     master = CCDData(xp.ones_like(ccd_data.data), unit=ccd_data.unit)
@@ -691,7 +692,6 @@ def test_subtract_dark_without_exposure_times():
     result = subtract_dark(ccd_data, master, add_keyword=None)
     assert xp.all(xpx.isclose(result.data, ccd_data.data - master.data))
 
-    # Exposure metadata is not accessed when scaling is disabled.
     result = subtract_dark(
         ccd_data, master, exposure_time="missing", scale=False, add_keyword=None
     )
