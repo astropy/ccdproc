@@ -251,6 +251,9 @@ Bug Fixes
   ``'mean'``. [#1001]
 - ``combine`` on array-api-strict no longer raises ``mismatched dtypes``
   when the first image's uncertainty dtype differs from ``dtype``. [#1028]
+- ``cosmicray_median`` on a ``CCDData`` accepts a scalar ``error_image``,
+  and ``error_image=None`` when the image has no uncertainty, as it already
+  did for an array; both used to raise. [#1030]
 
 2.5.1 (2025-07-05)
 ------------------

@@ -3090,7 +3090,8 @@ def cosmicray_median(ccd, error_image=None, thresh=5, mbox=11, gbox=0, rbox=0):
         Default is ``5``.
 
     error_image : `numpy.ndarray`, float or None, optional
-        Error level. If None, the task will use the standard
+        Error level. If None, the task will use the uncertainty of a
+        `~astropy.nddata.CCDData` if it has one, and otherwise the standard
         deviation of the data. If an ndarray, it should have the same shape
         as data.
         Default is ``None``.
@@ -3193,7 +3194,10 @@ def cosmicray_median(ccd, error_image=None, thresh=5, mbox=11, gbox=0, rbox=0):
         # set up the error image
         if error_image is None and ccd.uncertainty is not None:
             error_image = ccd.uncertainty.array
-        if ccd.data.shape != error_image.shape:
+        # Only an error map has to match the data. A scalar is one error
+        # level for every pixel, and None (no uncertainty either) leaves
+        # the noise estimate to _cosmicray_median_array.
+        if getattr(error_image, "ndim", 0) > 0 and ccd.data.shape != error_image.shape:
             raise ValueError("error_image is not the same shape as data.")
 
         # Pass the CCDData mask along so that masked pixels are excluded from
@@ -3246,9 +3250,13 @@ def _cosmicray_median_array(data, in_mask, error_image, thresh, mbox, gbox, rbox
             error_image = xp.std(data)
         else:
             error_image = xp.std(data[~in_mask])
-    elif not isinstance(error_image, float):
-        if not _is_array(error_image):
-            raise TypeError("error_image is not a float or ndarray.")
+    elif isinstance(error_image, float):
+        # A NumPy float64 is a float, but not every array library accepts
+        # one as an operand (array-api-strict does not); a Python float
+        # works with all of them.
+        error_image = float(error_image)
+    elif not _is_array(error_image):
+        raise TypeError("error_image is not a float or ndarray.")
 
     # create the median image. Note that neither filter knows anything about
     # masks, so masked pixels are included in the median like any other; that
