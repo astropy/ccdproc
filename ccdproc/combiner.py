@@ -32,6 +32,7 @@ from ._nanfuncs import _setup, nanmad, nanmean, nanmedian, nanstd, nansum
 from .core import (
     _ccddata_from_numpy,
     _library_name,
+    _median_impl,
     _namespace_dtype,
     _namespace_from_module,
     _namespace_of,
@@ -49,12 +50,13 @@ def _default_median(xp=None):
         return None
 
     # No bottleneck, but we have a namespace.
-    try:
-        return xp.nanmedian
-    except AttributeError:
-        # nanmedian is not part of the array API standard; fall back to a
-        # (slower, sort-based) implementation written purely in terms of it.
-        return partial(nanmedian, xp=xp)
+    native = _median_impl(xp, ignore_nan=True)
+    if native is not None:
+        return native
+
+    # nanmedian is not part of the array API standard; fall back to a
+    # (slower, sort-based) implementation written purely in terms of it.
+    return partial(nanmedian, xp=xp)
 
 
 def _default_average(xp=None):
