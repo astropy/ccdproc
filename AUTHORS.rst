@@ -33,6 +33,7 @@ Alphabetical list of code contributors
 * Clément M.T. Robert (@neutrinoceros)
 * Timothy P. Ellsworth-Bowers (@tbowers7)
 * Allison Eto (@altair-above)
+* Viksit Garg (@VIKSIT-GARG)
 * Forrest Gasdia (@fgasdia)
 * Carlos Gomez (@carlgogo)
 * Yash Gondhalekar (@Yash-10)

@@ -387,6 +387,16 @@ def test_pixelwise_weights():
     assert xp.all(xpx.isclose(ccd.data[0, 0], 0))
 
 
+@pytest.mark.parametrize("method", ["average", "sum"])
+def test_combine_tiled_pixel_weights(method):
+    images = [CCDData(xp.full((2, 2), v), unit=u.adu) for v in (0.0, 10.0)]
+    weights = xp.asarray([[[1.0, 2.0], [3.0, 4.0]], [[4.0, 3.0], [2.0, 1.0]]])
+    expected = combine(images, method=method, weights=weights)
+    # Force tiling along both axes with a distinct weight at each pixel.
+    tiled = combine(images, method=method, weights=weights, mem_limit=80)
+    assert xp.all(xpx.isclose(tiled.data, expected.data))
+
+
 def test_combine_weighted_average_with_mask():
     mask = xp.asarray([[True, False], [False, False]])
     ccd_list = [

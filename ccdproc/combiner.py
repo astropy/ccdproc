@@ -1532,7 +1532,8 @@ def combine(
 
     # Define all the Combiner properties one wants to apply before combining
     # images
-    if weights is not None:
+    pixel_weights = getattr(weights, "shape", None) == (no_of_img, xs, ys)
+    if weights is not None and not pixel_weights:
         to_set_in_combiner["weights"] = weights
 
     if scale is not None:
@@ -1605,6 +1606,10 @@ def combine(
 
             # Create Combiner for tile
             tile_combiner = Combiner(ccd_list, dtype=dtype)
+
+            # Slice per-pixel weights with the same bounds as the images.
+            if pixel_weights:
+                tile_combiner.weights = weights[:, x:xend, y:yend]
 
             # Set all properties and call all methods
             for to_set in to_set_in_combiner:
