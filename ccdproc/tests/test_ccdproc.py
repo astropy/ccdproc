@@ -472,6 +472,38 @@ def test_mad_fallback_without_native_medians(ignore_nan):
     assert xp.all(xpx.isclose(result, expected, equal_nan=True))
 
 
+@pytest.mark.parametrize("ignore_nan", [False, True])
+def test_median_and_mad_fallback_ignore_untrusted_namespace_medians(ignore_nan):
+    """Unverified namespaces exposing median/nanmedian must still use spec fallbacks."""
+
+    class _UntrustedMedianNamespace(types.ModuleType):
+        def median(self, *_args, **_kwargs):
+            raise AssertionError("untrusted median should not be called")
+
+        def nanmedian(self, *_args, **_kwargs):
+            raise AssertionError("untrusted nanmedian should not be called")
+
+        def __getattr__(self, name):
+            return getattr(xp, name)
+
+    proxy = _UntrustedMedianNamespace("untrusted_median_ns")
+
+    even_data = xp.asarray(
+        np_array(
+            [[1.0, 2.0, 4.0], [3.0, 5.0, 6.0], [7.0, 8.0, 10.0], [9.0, 11.0, 12.0]]
+        ),
+        device=xp_device,
+    )
+    med_result = _median_fallback(even_data, 0, xp=proxy)
+    med_expected = xp.asarray(np_array([5.0, 6.5, 8.0]), device=xp_device)
+    assert xp.all(xpx.isclose(med_result, med_expected))
+
+    mad_data = xp.asarray(_MAD_3D, device=xp_device)
+    mad_result = _mad_fallback(mad_data, 0, ignore_nan, xp=proxy)
+    mad_expected = _mad_fallback(mad_data, 0, ignore_nan)
+    assert xp.all(xpx.isclose(mad_result, mad_expected, equal_nan=True))
+
+
 # The public entry point matches astropy.stats.mad_std, stays in the
 # input's namespace and device, and for axis=None gives a 0-d result that
 # converts to float (what background_deviation_box relies on).
