@@ -455,6 +455,33 @@ def test_cosmicray_median_ccddata():
     assert count_true(nccd.mask) == NCRAYS
 
 
+@pytest.mark.parametrize(
+    "error_image", [DATA_SCALE, np.float64(DATA_SCALE), None], ids=repr
+)
+def test_cosmicray_median_ccddata_scalar_or_none_error_image(error_image):
+    # Regression test for #1030: a scalar error_image, or None on a CCDData
+    # without an uncertainty, used to fail the CCDData branch's shape check
+    # although the same values work for a bare array.
+    ccd_data = ccd_data_func(data_scale=DATA_SCALE)
+    add_cosmicrays(ccd_data, DATA_SCALE, 5, ncrays=NCRAYS)
+    assert ccd_data.uncertainty is None
+
+    nccd = cosmicray_median(ccd_data, thresh=5, mbox=11, error_image=error_image)
+    _, crarr = cosmicray_median(
+        ccd_data.data, thresh=5, mbox=11, error_image=error_image
+    )
+
+    assert count_true(nccd.mask) == NCRAYS
+    assert bool(xp.all(nccd.mask == crarr))
+
+
+def test_cosmicray_median_ccddata_error_image_wrong_shape():
+    ccd_data = ccd_data_func(data_scale=DATA_SCALE)
+    error_image = xp.ones((3, 3), device=xp_device)
+    with pytest.raises(ValueError, match="not the same shape"):
+        cosmicray_median(ccd_data, thresh=5, mbox=11, error_image=error_image)
+
+
 def _data_with_cosmic_rays():
     """
     Image data with ``NCRAYS`` cosmic rays that ``cosmicray_median`` finds
