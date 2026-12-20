@@ -179,8 +179,13 @@ def test_defaults_fall_back_without_native_nan_function(default_func, _name, fal
 
 
 def test_default_median_ignores_untrusted_namespace_nanmedian():
-    # A namespace outside the verified allowlist that happens to expose
-    # nanmedian (such as PyTorch) must still use the spec-only fallback.
+    """
+    The default median for a library that is not on the trusted list is
+    ccdproc's own nanmedian, even when the library has a ``nanmedian``.
+    PyTorch's ``nanmedian`` returns a (values, indices) pair and picks the
+    lower of the two middle values, so it cannot stand in for numpy's.
+    """
+
     class _UntrustedMedianNamespace(types.ModuleType):
         def nanmedian(self, *_args, **_kwargs):
             raise AssertionError("untrusted nanmedian should not be called")
@@ -197,6 +202,11 @@ def test_default_median_ignores_untrusted_namespace_nanmedian():
 
 
 def test_torch_median_paths_work_without_error():
+    """
+    Median combining, median/MAD sigma clipping and median overscan
+    subtraction work on PyTorch tensors. These are the paths in #1036 where
+    ccdproc used to call torch's own median. Runs only if torch is installed.
+    """
     torch = pytest.importorskip("torch")
     ccds = [
         CCDData(torch.full((4, 4), float(v)), unit=u.adu) for v in (1.0, 2.0, 3.0, 4.0)

@@ -598,14 +598,17 @@ def _percentile_fallback(array, percentiles, xp=None):
     return sorted_array[indexes]
 
 
-_SAFE_MEDIAN_LIBRARIES = frozenset(
-    {"numpy", "numpy.array_api", "dask.array", "jax.numpy", "cupy"}
-)
-
-
 def _median_impl(xp, *, ignore_nan=False):
     """Return ``xp``'s native median when it matches NumPy semantics, else ``None``."""
-    if _library_name(xp) not in _SAFE_MEDIAN_LIBRARIES:
+    # median and nanmedian are not in the array API standard, so only the
+    # libraries whose versions are known to behave like numpy's are trusted.
+    trusted = (
+        array_api_compat.is_numpy_namespace(xp)
+        or array_api_compat.is_dask_namespace(xp)
+        or array_api_compat.is_jax_namespace(xp)
+        or array_api_compat.is_cupy_namespace(xp)
+    )
+    if not trusted:
         return None
     return getattr(xp, "nanmedian" if ignore_nan else "median", None)
 
