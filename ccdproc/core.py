@@ -1598,9 +1598,17 @@ def subtract_dark(
             # The xp.asarray ensures that even the scale factor is an instance
             # of the array class. Using a plain float leads (because of a conversion
             # to numpy float) to numpy being used for the calculation.
+            # Give the scale factor the master's dtype when that is a floating
+            # type, so a float32 master is not promoted to float64.
+            master_dtype = _master_scaled.data.dtype
+            scale_dtype = (
+                master_dtype if xp.isdtype(master_dtype, "real floating") else None
+            )
             _master_scaled = _master_scaled.multiply(
                 xp.asarray(
-                    scale_factor, device=array_api_compat.device(_master_scaled.data)
+                    scale_factor,
+                    dtype=scale_dtype,
+                    device=array_api_compat.device(_master_scaled.data),
                 )
             )
             _result = _ccd.subtract(_master_scaled, handle_mask=xp.logical_or)

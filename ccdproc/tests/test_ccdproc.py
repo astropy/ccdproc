@@ -660,6 +660,26 @@ def test_subtract_bias_fails():
         subtract_bias(ccd_data, bias)
 
 
+@pytest.mark.parametrize("scale", [True, False])
+def test_subtract_dark_keeps_float32_dtype(scale):
+    # Regression test for #1013: scaling a float32 dark promoted the result
+    # to float64, while scale=False kept float32.
+    data = ccd_data_func()
+    data = CCDData(xp.astype(data.data, xp.float32), unit=u.adu)
+    master_dark = CCDData(xp.zeros_like(data.data) + 1.7, unit=u.adu)
+    data.header["exposure"] = 30.0
+    master_dark.header["exposure"] = 10.0
+    dark_sub = subtract_dark(
+        data,
+        master_dark,
+        exposure_time="exposure",
+        exposure_unit=u.second,
+        scale=scale,
+        add_keyword=None,
+    )
+    assert dark_sub.data.dtype == xp.float32
+
+
 @pytest.mark.parametrize("exposure_keyword", [True, False])
 @pytest.mark.parametrize("explicit_times", [True, False])
 @pytest.mark.parametrize("scale", [True, False])

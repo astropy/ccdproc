@@ -123,6 +123,9 @@ Other Changes and Additions
 Bug Fixes
 ^^^^^^^^^
 
+- ``subtract_dark`` with ``scale=True`` no longer promotes a float32 image and
+  dark frame to float64; the result keeps the dtype it has with
+  ``scale=False``. [#1013]
 - Masks set by ``ccdproc`` functions, except the deprecated ``rebin``, now
   follow the array library and device of the data, with their shape checked;
   a mask that cannot, such as a CuPy mask with NumPy data, raises. For masked
