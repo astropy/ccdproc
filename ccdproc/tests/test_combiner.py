@@ -19,7 +19,7 @@ from astropy.utils.exceptions import AstropyDeprecationWarning
 from numpy.testing import assert_allclose
 
 import ccdproc.combiner as combiner_module
-from ccdproc import create_deviation
+from ccdproc import create_deviation, subtract_overscan
 from ccdproc._nanfuncs import nanmean, nanmedian, nanstd, nansum
 from ccdproc.combiner import (
     Combiner,
@@ -176,6 +176,56 @@ def test_defaults_fall_back_without_native_nan_function(default_func, _name, fal
     assert isinstance(default, partial)
     assert default.func is fallback
     assert default.keywords == {"xp": fake_xp}
+
+
+def test_default_median_ignores_untrusted_namespace_nanmedian():
+    """
+    The default median for a library that is not on the trusted list is
+    ccdproc's own nanmedian, even when the library has a ``nanmedian``.
+    PyTorch's ``nanmedian`` returns a (values, indices) pair and picks the
+    lower of the two middle values, so it cannot stand in for numpy's.
+    """
+
+    class _UntrustedMedianNamespace(types.ModuleType):
+        def nanmedian(self, *_args, **_kwargs):
+            raise AssertionError("untrusted nanmedian should not be called")
+
+        def __getattr__(self, name):
+            return getattr(xp, name)
+
+    proxy = _UntrustedMedianNamespace("untrusted_median_ns")
+    default = _default_median(xp=proxy)
+
+    assert isinstance(default, partial)
+    assert default.func is nanmedian
+    assert default.keywords == {"xp": proxy}
+
+
+def test_torch_median_paths_work_without_error():
+    """
+    Median combining, median/MAD sigma clipping and median overscan
+    subtraction work on PyTorch tensors. These are the paths in #1036 where
+    ccdproc used to call torch's own median. Runs only if torch is installed.
+    """
+    torch = pytest.importorskip("torch")
+    ccds = [
+        CCDData(torch.full((4, 4), float(v)), unit=u.adu) for v in (1.0, 2.0, 3.0, 4.0)
+    ]
+    combined = Combiner(ccds).median_combine()
+    assert float(combined.data[0, 0]) == pytest.approx(2.5)
+
+    clip_ccds = ccds + [CCDData(torch.full((4, 4), 100.0), unit=u.adu)]
+    clipped = Combiner(clip_ccds)
+    clipped.sigma_clipping(
+        low_thresh=3, high_thresh=3, func="median", dev_func="mad_std"
+    )
+    assert clipped._data_arr_mask[-1, 0, 0]
+
+    oscan_ccd = CCDData(torch.ones((6, 8)), unit=u.adu)
+    sub = subtract_overscan(
+        oscan_ccd, fits_section="[7:8,1:6]", median=True, overscan_axis=1
+    )
+    assert float(sub.data[0, 0]) == pytest.approx(0.0)
 
 
 @pytest.mark.parametrize(

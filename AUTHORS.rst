@@ -60,6 +60,7 @@ Alphabetical list of code contributors
 * Thomas Robitaille (@astrofrog)
 * Evert Rol (@evertrol)
 * Jenna Ryon (@jryon)
+* Sumit Saraswat (@sumitsaraswat362)
 * William Schoenell (@wschoenell)
 * Sourav Singh (@souravsingh)
 * Brigitta Sipőcz (@bsipocz)

@@ -598,6 +598,21 @@ def _percentile_fallback(array, percentiles, xp=None):
     return sorted_array[indexes]
 
 
+def _median_impl(xp, *, ignore_nan=False):
+    """Return ``xp``'s native median when it matches NumPy semantics, else ``None``."""
+    # median and nanmedian are not in the array API standard, so only the
+    # libraries whose versions are known to behave like numpy's are trusted.
+    trusted = (
+        array_api_compat.is_numpy_namespace(xp)
+        or array_api_compat.is_dask_namespace(xp)
+        or array_api_compat.is_jax_namespace(xp)
+        or array_api_compat.is_cupy_namespace(xp)
+    )
+    if not trusted:
+        return None
+    return getattr(xp, "nanmedian" if ignore_nan else "median", None)
+
+
 def _median_fallback(array, axis, xp=None):
     """
     Try calculating the median using the namespace, otherwise fall back to
@@ -622,13 +637,13 @@ def _median_fallback(array, axis, xp=None):
         Median of ``array`` along ``axis``.
     """
     xp = xp or array_api_compat.array_namespace(array)
-    try:
-        return xp.median(array, axis=axis)
-    except AttributeError:
-        # median is not part of the array API standard; fall back to an
-        # implementation built on nanmedian, which also matches
-        # numpy.median's NaN-propagating semantics.
-        return _nanfuncs_median(array, axis=axis, xp=xp)
+    med = _median_impl(xp, ignore_nan=False)
+    if med is not None:
+        return med(array, axis=axis)
+    # median is not part of the array API standard; fall back to an
+    # implementation built on nanmedian, which also matches
+    # numpy.median's NaN-propagating semantics.
+    return _nanfuncs_median(array, axis=axis, xp=xp)
 
 
 # ---------------------------------------------------------------------------
@@ -794,11 +809,11 @@ def _mad_fallback(data, axis, ignore_nan, xp=None):
     xp = xp or array_api_compat.array_namespace(data)
 
     def med(d, axis):
-        try:
-            return (xp.nanmedian if ignore_nan else xp.median)(d, axis=axis)
-        except AttributeError:
-            fallback = _nanfuncs_nanmedian if ignore_nan else _nanfuncs_median
-            return fallback(d, axis=axis, xp=xp)
+        native = _median_impl(xp, ignore_nan=ignore_nan)
+        if native is not None:
+            return native(d, axis=axis)
+        fallback = _nanfuncs_nanmedian if ignore_nan else _nanfuncs_median
+        return fallback(d, axis=axis, xp=xp)
 
     # The deviation itself is _nanfuncs.nanmad, the same computation
     # Combiner._nanmadstd uses; only the median tier passed in differs.
