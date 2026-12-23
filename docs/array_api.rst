@@ -76,7 +76,8 @@ A few more developer tools help triage failures on non-numpy backends:
   jax-marked test passes on macOS but still fails on Linux CI).
 + Setting ``CCDPROC_ENFORCE_ESCAPE_BASELINE=1`` fails the test session if a
   new library escape site appears that is not in the checked-in baseline,
-  and setting ``CCDPROC_WRITE_ESCAPE_BASELINE=1`` regenerates that baseline.
+  and setting ``CCDPROC_WRITE_ESCAPE_BASELINE=1`` adds newly observed sites
+  to that baseline.
   Both are described in "The escape-baseline ratchet" below.
 
 The escape-baseline ratchet
@@ -95,25 +96,25 @@ the baseline fails the session, so new numpy escapes cannot creep in while
 the existing ones are migrated. Enforcement checks the sites recorded by the
 escape logger, so it is only meaningful with ``CCDPROC_LOG_ARRAY_ESCAPES=1``
 and a non-numpy ``CCDPROC_ARRAY_LIBRARY`` (on numpy there are no foreign
-arrays to escape); the session errors out if these are not set. The
+arrays to escape); the session errors out if the logger is off, and on numpy
+it passes and the summary says that the baseline was not checked. The
 ``enforce`` tox factor sets the required test-tooling variables and composes
 with a backend factor, e.g.::
 
     tox -e py312-alldeps-dask-enforce
 
-To regenerate the baseline, run the *full* test suite from the source tree
-(not under tox, which runs the tests against an installed copy of the
-package from a temporary directory) with all three of
+To add newly observed escapes to the baseline, run the tests from the
+source tree (not under tox, which runs the tests against an installed copy
+of the package from a temporary directory) with all three of
 ``CCDPROC_WRITE_ESCAPE_BASELINE=1``, ``CCDPROC_LOG_ARRAY_ESCAPES=1`` and a
-non-numpy backend set -- write mode errors out if any of them is missing::
+non-numpy backend set::
 
     CCDPROC_ARRAY_LIBRARY=dask CCDPROC_LOG_ARRAY_ESCAPES=1 \
         CCDPROC_WRITE_ESCAPE_BASELINE=1 pytest
 
-The file is rewritten from the escapes actually observed during the run, so
-a partial run (a subset of the tests) silently drops the entries for code
-that was not exercised -- always regenerate over the whole suite.
-Hand-written reasons on entries that are still observed are preserved.
+Write mode errors out if the escape logger is off or if the run observed no
+library escapes, as happens on numpy. New sites are appended with the tag
+``TODO``; existing entries are never changed or removed.
 
 If the enforce CI job (e.g. ``py312-alldeps-dask-enforce``) fails on your
 pull request, look for the "NEW escapes" list in the ``ccdproc array-API
