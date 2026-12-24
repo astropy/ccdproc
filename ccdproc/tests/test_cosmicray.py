@@ -476,6 +476,9 @@ def test_cosmicray_median_ccddata_scalar_or_none_error_image(error_image):
 
 
 def test_cosmicray_median_ccddata_error_image_wrong_shape():
+    """
+    An array ``error_image`` that does not match the image shape raises.
+    """
     ccd_data = ccd_data_func(data_scale=DATA_SCALE)
     error_image = xp.ones((3, 3), device=xp_device)
     with pytest.raises(ValueError, match="not the same shape"):
