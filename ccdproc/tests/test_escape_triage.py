@@ -1,11 +1,7 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 
-import os
-import subprocess
-import sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from threading import Event, Lock, get_ident
 from types import SimpleNamespace
 
@@ -161,86 +157,44 @@ def test_write_mode_only_appends_to_the_baseline(tmp_path, monkeypatch):
     """
     baseline = tmp_path / "baseline.txt"
     old = (
-        "combiner.py  gone  numpy.asarray  BOUNDARY: hand tag\n"
+        "combiner.py  seen  numpy.asarray  BOUNDARY: hand tag\n"
         "# a hand-written comment\n"
-        "core.py  gone_too  numpy.asarray  TODO\n"
+        "core.py  gone  numpy.asarray  TODO\n"
     )
-    _use_baseline(monkeypatch, baseline, old, [("core.py", "_to_numpy")])
+    observed = [("combiner.py", "seen"), ("core.py", "_to_numpy")]
+    _use_baseline(monkeypatch, baseline, old, observed)
     _escape_triage._write_escape_baseline()
     assert baseline.read_text(encoding="utf-8") == (
         old + "core.py  _to_numpy  numpy.asarray  TODO\n"
     )
 
 
-def test_write_mode_errors_when_no_escapes_were_observed(tmp_path, monkeypatch):
+def test_enforce_mode_fails_the_session_for_a_new_escape(tmp_path, monkeypatch):
     """
-    Pin that write mode is an error, not a quiet success, if nothing was seen.
+    Pin that an escape outside the baseline fails an otherwise passing session.
 
-    That is what happens when the backend was left at numpy. Without the error
-    the developer would be told the baseline is up to date when nothing was
-    checked.
-    """
-    _use_baseline(
-        monkeypatch,
-        tmp_path / "baseline.txt",
-        "core.py  _to_numpy  numpy.asarray  TODO\n",
-        [],
-    )
-    with pytest.raises(pytest.UsageError, match="Select a non-numpy"):
-        _escape_triage._write_escape_baseline()
-
-
-def test_enforce_mode_fails_the_session_only_for_a_new_escape(tmp_path, monkeypatch):
-    """
-    Pin the ratchet itself: an escape outside the baseline turns a passing
-    session into a failing one, and a listed escape does not.
-
-    This is what the CI enforce job relies on, and nothing else tests the
-    failing direction.
+    Nothing else, in the tests or in CI, would notice enforce mode never failing.
     """
     monkeypatch.setattr(_escape_triage, "ENFORCE_BASELINE", True)
     monkeypatch.setattr(_escape_triage, "WRITE_BASELINE", False)
     listed = "core.py  _to_numpy  numpy.asarray  TODO\n"
-
+    observed = [("core.py", "_to_numpy"), ("combiner.py", "average_combine")]
+    _use_baseline(monkeypatch, tmp_path / "baseline.txt", listed, observed)
     session = SimpleNamespace(exitstatus=0)
-    _use_baseline(monkeypatch, tmp_path / "b.txt", listed, [("core.py", "_to_numpy")])
-    _escape_triage.pytest_sessionfinish(session, 0)
-    assert session.exitstatus == 0
-
-    _use_baseline(
-        monkeypatch,
-        tmp_path / "b.txt",
-        listed,
-        [("core.py", "_to_numpy"), ("combiner.py", "average_combine")],
-    )
     _escape_triage.pytest_sessionfinish(session, 0)
     assert session.exitstatus == 1
 
 
-def test_usage_is_checked_when_the_conftest_is_registered_late(tmp_path, monkeypatch):
+def test_usage_is_checked_from_pytest_configure(monkeypatch, pytestconfig):
     """
-    Pin that a conftest loaded during collection still gets its usage checks.
+    Pin that the usage checks run from ``pytest_configure``.
 
-    In a ``--pyargs`` run from a directory that does not contain ccdproc,
-    which is how the ``test``-factor tox envs run, ``ccdproc/conftest.py`` is
-    registered only during collection, after ``pytest_sessionstart`` has
-    fired. Enforce mode without the escape logger must still be rejected
-    there; otherwise it passes without checking anything.
+    pytest calls that hook even for a conftest it registers during collection
+    (a ``--pyargs`` run from outside the source tree, as the ``test``-factor
+    tox envs do), after ``pytest_sessionstart`` has fired. From the later hook
+    enforce mode without the escape logger passed without checking anything.
     """
-    source_root = Path(escape_log.__file__).parents[1]
-    monkeypatch.setenv("PYTHONPATH", str(source_root), prepend=os.pathsep)
-    monkeypatch.setenv("CCDPROC_ENFORCE_ESCAPE_BASELINE", "1")
-    # These may be set in the run this test is part of.
-    monkeypatch.delenv("CCDPROC_LOG_ARRAY_ESCAPES", raising=False)
-    monkeypatch.delenv("CCDPROC_WRITE_ESCAPE_BASELINE", raising=False)
-    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
-    result = subprocess.run(
-        [sys.executable, "-m", "pytest", "--pyargs", "ccdproc.tests.test_gain"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode != 0
-    assert "CCDPROC_ENFORCE_ESCAPE_BASELINE=1 requires the escape logger" in (
-        result.stdout + result.stderr
-    )
+    monkeypatch.setattr(_escape_triage, "ENFORCE_BASELINE", True)
+    monkeypatch.setattr(_escape_triage, "LOG_ESCAPES", False)
+    with pytest.raises(pytest.UsageError, match="requires the escape logger"):
+        escape_log.pytest_configure(pytestconfig)

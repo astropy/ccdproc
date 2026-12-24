@@ -182,37 +182,21 @@ def _stale_baseline_entries():
     return sorted(set(_load_escape_baseline()) - _observed_library_sites())
 
 
-#: Entries added by the last _write_escape_baseline() call, stashed for the
-#: terminal summary.
-_BASELINE_ADDED = []
-
-
 def _write_escape_baseline():
     """
-    Add the library escapes observed this run to the baseline file.
-
-    Raises
-    ------
-    pytest.UsageError
-        If no library escapes were observed at all, typically because the
-        tests ran on numpy.
+    Append the library escapes observed this run that are not in the baseline
+    file, tagged ``TODO``.
 
     Notes
     -----
-    New entries are appended with the tag ``TODO``. Existing entries are never
-    touched: one this run did not hit may only mean its tests did not run.
+    Existing lines are never touched: an entry this run did not hit may only
+    mean its tests did not run.
     """
-    if not _observed_library_sites():
-        raise pytest.UsageError(
-            "CCDPROC_WRITE_ESCAPE_BASELINE=1: no library escapes were "
-            "observed this run, so there is nothing to add to "
-            f"{_relpath(_BASELINE_PATH)}. Select a non-numpy "
-            "CCDPROC_ARRAY_LIBRARY (e.g. dask) and run tests that exercise "
-            "the escapes."
-        )
-    _BASELINE_ADDED[:] = _new_escapes()
-    with open(_BASELINE_PATH, "a", encoding="utf-8") as f:
-        for entry in _BASELINE_ADDED:
+    with open(_BASELINE_PATH, "a+", encoding="utf-8") as f:
+        f.seek(0)
+        if f.read()[-1:] not in ("", "\n"):
+            f.write("\n")
+        for entry in _new_escapes():
             f.write("  ".join((*entry, "TODO")) + "\n")
 
 
@@ -232,7 +216,7 @@ def locate_escape_site(frames):
        at all (this will typically be a test-suite frame).
     3. If there is no ``ccdproc`` frame at all, the innermost frame overall.
 
-    Returns ``None`` if given no frames, or only ones in ``conftest.py``.
+    Returns ``None`` if given no frames at all.
     """
     frames = [f for f in frames if os.path.abspath(f.filename) != _CONFTEST_PATH]
     if not frames:
@@ -365,8 +349,9 @@ def _report_escape_log_counts(terminalreporter):
 def _report_escape_baseline(terminalreporter):
     """
     Print the baseline ratchet result: any new library escapes (which fail
-    the session, or in write mode were added to the baseline) and any
-    baseline entries not hit. Only shown in enforce or write mode.
+    the session) and any baseline entries no longer hit (safe to delete).
+    Only shown when enforcement is active; write mode is only told when
+    nothing was observed.
     """
     if not (ENFORCE_BASELINE or WRITE_BASELINE):
         return
@@ -384,21 +369,21 @@ def _report_escape_baseline(terminalreporter):
             "baseline not checked."
         )
         return
+    if WRITE_BASELINE:
+        return
 
-    new = _BASELINE_ADDED if WRITE_BASELINE else _new_escapes()
+    new = _new_escapes()
     stale = _stale_baseline_entries()
 
     terminalreporter.section("ccdproc array-API escape baseline")
     if not new:
         terminalreporter.write_line("OK: no library escapes outside the baseline.")
-    elif WRITE_BASELINE:
-        terminalreporter.write_line(f"NEW escapes added, tagged TODO ({len(new)}):")
     else:
         terminalreporter.write_line(
             f"NEW escapes not in baseline ({len(new)}) -- these fail the session:"
         )
-    for relfile, function, coercion in new:
-        terminalreporter.write_line(f"    + {relfile}  {function}  {coercion}")
+        for relfile, function, coercion in new:
+            terminalreporter.write_line(f"    + {relfile}  {function}  {coercion}")
 
     if stale:
         terminalreporter.write_line("")
@@ -431,25 +416,11 @@ def check_usage(config):
     """
     Reject baseline-mode settings that cannot work, before any test runs.
 
-    Parameters
-    ----------
-    config : pytest.Config
-        The pytest configuration object.
-
-    Raises
-    ------
-    pytest.UsageError
-        If write or enforce mode is on without the escape logger, or under
-        pytest-xdist when the controlling process loads this conftest.
-
     Notes
     -----
-    Both baseline modes read the sites tallied by the live logger, which only
-    runs when CCDPROC_LOG_ARRAY_ESCAPES is truthy; ``_xdist_active`` explains
-    the xdist case. This is called from ``pytest_configure`` because, unlike
-    ``pytest_sessionstart``, pytest also calls it for a conftest registered
-    after the session has started (a ``--pyargs`` run from outside the source
-    tree).
+    Called from ``pytest_configure`` because, unlike ``pytest_sessionstart``,
+    pytest also calls it for a conftest registered after the session has
+    started (a ``--pyargs`` run from outside the source tree).
     """
     if (WRITE_BASELINE or ENFORCE_BASELINE) and _xdist_active(config):
         raise pytest.UsageError(
@@ -481,9 +452,8 @@ def pytest_sessionfinish(session, exitstatus):
     Baseline ratchet update / enforcement.
 
     In write mode (CCDPROC_WRITE_ESCAPE_BASELINE) the escapes observed this
-    run that are not yet in the baseline file are added to it (with a
-    UsageError if nothing was observed). In enforce mode
-    (CCDPROC_ENFORCE_ESCAPE_BASELINE) the session exit status is forced
+    run that are not yet in the baseline file are added to it. In enforce
+    mode (CCDPROC_ENFORCE_ESCAPE_BASELINE) the session exit status is forced
     nonzero when a new library escape appeared, so CI fails on a regression.
     A pre-existing nonzero status (real test failures) is left untouched.
     """

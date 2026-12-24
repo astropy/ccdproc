@@ -112,9 +112,10 @@ non-numpy backend set::
     CCDPROC_ARRAY_LIBRARY=dask CCDPROC_LOG_ARRAY_ESCAPES=1 \
         CCDPROC_WRITE_ESCAPE_BASELINE=1 pytest
 
-Write mode errors out if the escape logger is off or if the run observed no
-library escapes, as happens on numpy. New sites are appended with the tag
-``TODO``; existing entries are never changed or removed.
+Write mode errors out if the escape logger is off; if the run observes no
+escapes, as happens on numpy, it adds nothing and the summary says so. New
+sites are appended with the tag ``TODO``; existing entries are never changed
+or removed.
 
 If the enforce CI job (e.g. ``py312-alldeps-dask-enforce``) fails on your
 pull request, look for the "NEW escapes" list in the ``ccdproc array-API
