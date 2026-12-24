@@ -10,7 +10,12 @@ import astropy
 import astropy.units as u
 import numpy as np
 import pytest
-from astropy.nddata import CCDData, StdDevUncertainty
+from astropy.nddata import (
+    CCDData,
+    InverseVariance,
+    StdDevUncertainty,
+    VarianceUncertainty,
+)
 from astropy.stats import median_absolute_deviation as mad
 from astropy.stats import sigma_clip
 from astropy.utils import minversion
@@ -1877,6 +1882,37 @@ def test_combine_mixed_list_keeps_float64_file_precision(tmp_path, file_first):
 
     assert result.data.dtype == xp.float64
     np.testing.assert_array_equal(_to_numpy(result.data), np.full((3, 3), value / 2))
+
+
+@pytest.mark.parametrize("method", ["average", "median", "sum"])
+@pytest.mark.parametrize(
+    ("uncertainty_class", "uncertainty_unit"),
+    [
+        (VarianceUncertainty, u.Jy**2),
+        (InverseVariance, u.Jy**-2),
+        (StdDevUncertainty, u.mJy),
+    ],
+)
+def test_combine_returns_standard_deviation(
+    method, uncertainty_class, uncertainty_unit
+):
+    images = [
+        CCDData(
+            to_xp(np.full((2, 3), value)),
+            unit=u.Jy,
+            uncertainty=uncertainty_class(
+                to_xp(np.ones((2, 3), dtype=np.float32)), unit=uncertainty_unit
+            ),
+        )
+        for value in (1.0, 3.0, 7.0)
+    ]
+    expected = getattr(Combiner(images), f"{method}_combine")().uncertainty
+    result = combine(images, method=method).uncertainty
+
+    assert isinstance(result, StdDevUncertainty)
+    assert result.unit == u.Jy
+    assert result.array.dtype == xp.float32
+    assert_allclose(_to_numpy(result.array), _to_numpy(expected.array), rtol=1e-6)
 
 
 def test_combine_files_keeps_uncertainty_dtype(tmp_path):

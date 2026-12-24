@@ -1488,10 +1488,13 @@ def combine(
     if ccd.data.dtype != dtype:
         ccd.data = xp.astype(ccd.data, dtype)
 
-    # If the template image doesn't have an uncertainty, add one, because the
-    # result always has an uncertainty.
+    # Combined tiles contain standard deviations in the data unit. Reuse the
+    # template's uncertainty buffer, not its input representation or unit.
     if ccd.uncertainty is None:
-        ccd.uncertainty = StdDevUncertainty(xp.zeros_like(ccd.data))
+        uncertainty = xp.zeros_like(ccd.data)
+    else:
+        uncertainty = ccd.uncertainty.array
+    ccd.uncertainty = StdDevUncertainty(uncertainty, copy=False)
 
     # If the template doesn't have a mask, add one, because the result may have
     # a mask. If it does have one, it may be a numpy array even when the data
