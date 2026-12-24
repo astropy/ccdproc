@@ -123,6 +123,9 @@ Other Changes and Additions
 Bug Fixes
 ^^^^^^^^^
 
+- ``combine`` now reports standard deviations in the image unit even when the
+  first input uses variance, inverse variance, or a scaled uncertainty unit.
+  FITS output uses the corresponding standard-deviation type. [#742]
 - Masks set by ``ccdproc`` functions, except the deprecated ``rebin``, now
   follow the array library and device of the data, with their shape checked;
   a mask that cannot, such as a CuPy mask with NumPy data, raises. For masked
