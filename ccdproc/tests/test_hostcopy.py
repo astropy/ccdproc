@@ -470,21 +470,13 @@ def test_scalar_quantity_gain_keeps_namespace_and_device():
     assert array_api_compat.device(cleaned.data) == array_api_compat.device(ccd.data)
 
 
-_NO_INTEGER_OVERSCAN_ON_STRICT = pytest.mark.backend_xfail(
-    "array-api-strict",
-    reason="array-api-strict allows the mean only of floating data, so "
-    "subtract_overscan cannot reduce an integer overscan there yet "
-    "(https://github.com/astropy/ccdproc/issues/1034)",
-)
-
-
 @pytest.mark.parametrize(
     "dtype",
     [
         "float32",
         "float64",
-        pytest.param("uint16", marks=_NO_INTEGER_OVERSCAN_ON_STRICT),
-        pytest.param("int32", marks=_NO_INTEGER_OVERSCAN_ON_STRICT),
+        "uint16",
+        "int32",
     ],
 )
 def test_subtract_overscan_model_keeps_dtype_of_plain_path(dtype):
@@ -514,6 +506,34 @@ def test_subtract_overscan_model_keeps_dtype_of_plain_path(dtype):
     assert fitted.data.dtype == plain.data.dtype
     if xp.isdtype(ccd.data.dtype, "real floating"):
         assert fitted.data.dtype == ccd.data.dtype
+
+
+@pytest.mark.parametrize("median", [False, True])
+@pytest.mark.parametrize("dtype", ["uint16", "int32"])
+def test_subtract_overscan_integer_data(dtype, median):
+    """
+    Integer data work in ``subtract_overscan`` on every backend (#1034).
+
+    Notes
+    -----
+    The array API standard allows the mean only of floating data and does
+    not promote integer and floating arrays together, so both the mean
+    and the median path used to raise ``TypeError`` on array-api-strict.
+    The result is floating, in the dtype the plain mean path gives.
+    """
+    ccd = ccd_data_func(
+        data_size=DATA_SIZE, data_mean=1000.0, data_scale=10.0, dtype=dtype
+    )
+    overscan = ccd[:, :5]
+
+    result = subtract_overscan(
+        ccd, overscan=overscan, overscan_axis=1, median=median
+    )
+    plain = subtract_overscan(ccd, overscan=overscan, overscan_axis=1)
+
+    assert xp.isdtype(result.data.dtype, "real floating")
+    assert result.data.dtype == plain.data.dtype
+    assert bool(xp.all(xp.isfinite(result.data)))
 
 
 @pytest.mark.parametrize(

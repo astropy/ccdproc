@@ -1004,15 +1004,7 @@ def test_cosmicray_lacosmic_integer_input_gives_float32(dtype, gain):
     [
         "float32",
         "float64",
-        pytest.param(
-            "uint16",
-            marks=pytest.mark.backend_xfail(
-                "array-api-strict",
-                reason="array-api-strict does not promote integer data with a "
-                "floating scalar, so the gain cannot be applied to it "
-                "(https://github.com/astropy/ccdproc/issues/1034)",
-            ),
-        ),
+        "uint16",
     ],
 )
 def test_cosmicray_lacosmic_gain_apply_keeps_uncertainty_dtype(dtype):
