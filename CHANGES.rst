@@ -140,6 +140,11 @@ Bug Fixes
 - ``cosmicray_lacosmic`` now accepts a ``float64`` ``invar``, which it
   passes to astroscrappy as ``float32`` instead of letting astroscrappy
   raise ``ValueError``. [#1032]
+- ``subtract_overscan`` (mean, median and model paths) and
+  ``cosmicray_lacosmic`` with ``gain_apply=True`` and an uncertainty now
+  work on integer data with strict array-API backends, which allow the
+  mean only of floating data and do not promote integer and floating
+  arrays together. [#1034]
 - ``flat_correct`` now checks the flat's mask with ``xp.any`` instead of the
   ``mask.any()`` method, which arrays of spec-only array-API namespaces do
   not have. [#1005]
