@@ -147,25 +147,28 @@ def _use_baseline(monkeypatch, path, text, observed):
     monkeypatch.setattr(_escape_triage, "_ESCAPE_LOG_COUNTS", counts)
 
 
-def test_write_mode_only_appends_to_the_baseline(tmp_path, monkeypatch):
+@pytest.mark.parametrize("ending", ["\n", ""])
+def test_write_mode_only_appends_to_the_baseline(tmp_path, monkeypatch, ending):
     """
     Pin that write mode appends new escapes and leaves existing lines alone.
 
     An entry a run does not hit may only mean its tests did not run (a subset
     run, a skipped test), so dropping it would silently loosen the ratchet.
     Hand-written comments and tags would be lost if the file were rebuilt.
+    A hand edit can leave the last line without a newline; the new entry must
+    not be joined onto it.
     """
     baseline = tmp_path / "baseline.txt"
     old = (
         "combiner.py  seen  numpy.asarray  BOUNDARY: hand tag\n"
         "# a hand-written comment\n"
-        "core.py  gone  numpy.asarray  TODO\n"
+        "core.py  gone  numpy.asarray  TODO"
     )
     observed = [("combiner.py", "seen"), ("core.py", "_to_numpy")]
-    _use_baseline(monkeypatch, baseline, old, observed)
+    _use_baseline(monkeypatch, baseline, old + ending, observed)
     _escape_triage._write_escape_baseline()
     assert baseline.read_text(encoding="utf-8") == (
-        old + "core.py  _to_numpy  numpy.asarray  TODO\n"
+        old + "\ncore.py  _to_numpy  numpy.asarray  TODO\n"
     )
 
 
@@ -183,6 +186,8 @@ def test_enforce_mode_fails_the_session_for_a_new_escape(tmp_path, monkeypatch):
     session = SimpleNamespace(exitstatus=0)
     _escape_triage.pytest_sessionfinish(session, 0)
     assert session.exitstatus == 1
+    # pytest only runs the hook because the conftest imports it.
+    assert escape_log.pytest_sessionfinish is _escape_triage.pytest_sessionfinish
 
 
 def test_usage_is_checked_from_pytest_configure(monkeypatch, pytestconfig):

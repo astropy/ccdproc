@@ -104,8 +104,7 @@ with a backend factor, e.g.::
     tox -e py312-alldeps-dask-enforce
 
 To add newly observed escapes to the baseline, run the tests from the
-source tree (not under tox, which runs the tests against an installed copy
-of the package from a temporary directory) with all three of
+source tree (not under tox) with all three of
 ``CCDPROC_WRITE_ESCAPE_BASELINE=1``, ``CCDPROC_LOG_ARRAY_ESCAPES=1`` and a
 non-numpy backend set::
 

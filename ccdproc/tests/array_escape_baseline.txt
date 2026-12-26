@@ -4,10 +4,7 @@
 # The ratchet (CCDPROC_ENFORCE_ESCAPE_BASELINE=1) fails the session
 # if a library escape appears that is not listed here. Delete an
 # entry by hand as you migrate that call site.
-# Add newly observed escapes with CCDPROC_WRITE_ESCAPE_BASELINE=1, which
-# requires CCDPROC_LOG_ARRAY_ESCAPES=1 and a non-numpy
-# CCDPROC_ARRAY_LIBRARY (e.g. dask); existing entries and tags
-# are kept, even for sites the run did not hit.
+# CCDPROC_WRITE_ESCAPE_BASELINE=1 appends new escapes (see docs/array_api.rst).
 #
 # Tags are for humans, not the ratchet: TODO = still to migrate,
 # BOUNDARY = a numpy-only dependency (scipy/astroscrappy/reproject)

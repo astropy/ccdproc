@@ -401,8 +401,11 @@ def _xdist_active(config):
     ``_ESCAPE_LOG_COUNTS`` is a per-process global: under ``pytest -n`` the
     workers do the tallying and the controller process (where sessionfinish
     runs) sees an empty tally, so write mode would add nothing and enforce
-    mode would pass without checking anything.
+    mode would pass without checking anything. Also true inside a worker,
+    the only process that loads a conftest registered during collection.
     """
+    if hasattr(config, "workerinput"):  # already inside an xdist worker
+        return True
     if not config.pluginmanager.hasplugin("xdist"):
         return False
     try:
