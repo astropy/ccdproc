@@ -46,13 +46,13 @@ TRIAGE_ACTIVE = _env_truthy(os.environ.get("CCDPROC_TRIAGE_ESCAPES", ""))
 #: checked-in baseline and fail the session if any *new* site appears.
 ENFORCE_BASELINE = _env_truthy(os.environ.get("CCDPROC_ENFORCE_ESCAPE_BASELINE", ""))
 
-#: When set, (re)write the baseline file from the escapes observed this run
-#: instead of enforcing it. Use to seed or refresh the baseline.
+#: When set, add the escapes observed this run to the baseline file instead of
+#: enforcing it. Existing entries are never removed.
 WRITE_BASELINE = _env_truthy(os.environ.get("CCDPROC_WRITE_ESCAPE_BASELINE", ""))
 
 #: Whether the live escape logger in ``conftest.py`` is active. Both baseline
 #: modes read the sites the logger tallies into ``_ESCAPE_LOG_COUNTS``, so
-#: neither can do anything meaningful without it (see pytest_sessionstart).
+#: neither can do anything meaningful without it (see check_usage).
 LOG_ESCAPES = _env_truthy(os.environ.get("CCDPROC_LOG_ARRAY_ESCAPES", ""))
 
 #: Maps a (filename, lineno, function) escape site to a list of test node
@@ -182,70 +182,22 @@ def _stale_baseline_entries():
     return sorted(set(_load_escape_baseline()) - _observed_library_sites())
 
 
-#: Baseline entries dropped by the last _write_escape_baseline() call --
-#: entries in the old file that were not observed this run. Stashed so the
-#: terminal summary can make the shrink visible (a subset run drops entries
-#: for code it simply never exercised).
-_BASELINE_DROPPED = []
-
-
 def _write_escape_baseline():
     """
-    (Re)write the baseline file from the library escapes observed this run.
-    Reasons/tags already present in the file are preserved for sites that are
-    still observed, so hand-annotations survive a refresh. Refuses to write
-    (raises UsageError) if no library escapes were observed at all: that
-    means the run could not have exercised the escapes (numpy backend, or a
-    subset run that hits none) and writing would truncate the baseline.
+    Append the library escapes observed this run that are not in the baseline
+    file, tagged ``TODO``.
+
+    Notes
+    -----
+    Existing lines are never touched: an entry this run did not hit may only
+    mean its tests did not run.
     """
-    sites = sorted(_observed_library_sites())
-    if not sites:
-        raise pytest.UsageError(
-            "CCDPROC_WRITE_ESCAPE_BASELINE=1: no library escapes were "
-            "observed this run, refusing to truncate "
-            f"{_relpath(_BASELINE_PATH)}. Regenerate the baseline with "
-            "CCDPROC_LOG_ARRAY_ESCAPES=1, a non-numpy CCDPROC_ARRAY_LIBRARY "
-            "(e.g. dask), and a full-suite run."
-        )
-    existing = _load_escape_baseline()
-    _BASELINE_DROPPED[:] = sorted(set(existing) - set(sites))
-    header = [
-        "# Array-API escape baseline for non-numpy backends (dask/jax).",
-        "# Columns: <file> <function> <coercion>  <reason/tag>",
-        "#",
-        "# The ratchet (CCDPROC_ENFORCE_ESCAPE_BASELINE=1) fails the session",
-        "# if a library escape appears that is not listed here. Delete an",
-        "# entry as you migrate that call site; this file only shrinks.",
-        "# Regenerate with CCDPROC_WRITE_ESCAPE_BASELINE=1 (preserves tags);",
-        "# that requires CCDPROC_LOG_ARRAY_ESCAPES=1, a non-numpy",
-        "# CCDPROC_ARRAY_LIBRARY (e.g. dask), and a *full* test-suite run --",
-        "# a subset run drops the entries its tests never exercise.",
-        "#",
-        "# Tags are for humans, not the ratchet: TODO = still to migrate,",
-        "# BOUNDARY = a numpy-only dependency (scipy/astroscrappy/reproject)",
-        "# that will never leave. Verify/adjust the seeded tags by hand.",
-        "#",
-    ]
-    # Per-column widths for aligned output; sites is non-empty here (the
-    # empty-observation case raised above), so max() cannot see an empty
-    # sequence.
-    w_file, w_func, w_co = (
-        max(len(s) for s in col) for col in zip(*sites, strict=True)
-    )
-    body = []
-    for key in sites:
-        relfile, function, coercion = key
-        reason = existing.get(key, "TODO")
-        body.append(
-            f"{relfile:<{w_file}}  {function:<{w_func}}  "
-            f"{coercion:<{w_co}}  {reason}".rstrip()
-        )
-    _write_lines(header + body)
-
-
-def _write_lines(lines):
-    with open(_BASELINE_PATH, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    with open(_BASELINE_PATH, "a+", encoding="utf-8") as f:
+        f.seek(0)
+        if f.read()[-1:] not in ("", "\n"):
+            f.write("\n")
+        for entry in _new_escapes():
+            f.write("  ".join((*entry, "TODO")) + "\n")
 
 
 def locate_escape_site(frames):
@@ -255,7 +207,8 @@ def locate_escape_site(frames):
     with ``.filename``, ``.lineno`` and ``.name`` attributes), find the
     frame most likely responsible for an array-API "escape".
 
-    Preference order:
+    Frames in ``conftest.py`` are dropped first: the escape logger looks up
+    the site from there, so they are always innermost. Preference order:
 
     1. The innermost frame inside the ``ccdproc`` package that is not part
        of ``ccdproc``'s own test suite.
@@ -265,7 +218,7 @@ def locate_escape_site(frames):
 
     Returns ``None`` if given no frames at all.
     """
-    frames = list(frames)
+    frames = [f for f in frames if os.path.abspath(f.filename) != _CONFTEST_PATH]
     if not frames:
         return None
 
@@ -330,7 +283,6 @@ def pytest_terminal_summary(terminalreporter):
     _report_escape_failures(terminalreporter)
     _report_escape_log_counts(terminalreporter)
     _report_escape_baseline(terminalreporter)
-    _report_escape_baseline_dropped(terminalreporter)
 
 
 def _report_escape_failures(terminalreporter):
@@ -398,15 +350,16 @@ def _report_escape_baseline(terminalreporter):
     """
     Print the baseline ratchet result: any new library escapes (which fail
     the session) and any baseline entries no longer hit (safe to delete).
-    Only shown when enforcement is active.
+    Only shown when enforcement is active; write mode is only told when
+    nothing was observed.
     """
-    if not ENFORCE_BASELINE:
+    if not (ENFORCE_BASELINE or WRITE_BASELINE):
         return
 
     # No foreign arrays seen at all means the logger ran but nothing tripped
     # it -- a numpy backend, or a subset run that exercises no escape site.
     # (Enforce mode with the logger *off* is rejected outright in
-    # pytest_sessionstart.) The baseline is about non-numpy backends, so
+    # check_usage.) The baseline is about non-numpy backends, so
     # don't report every entry as "stale" and tempt someone to delete it.
     if not _observed_library_sites():
         terminalreporter.section("ccdproc array-API escape baseline")
@@ -415,6 +368,8 @@ def _report_escape_baseline(terminalreporter):
             "(numpy backend, or a subset run exercising no escape site); "
             "baseline not checked."
         )
+        return
+    if WRITE_BASELINE:
         return
 
     new = _new_escapes()
@@ -440,42 +395,17 @@ def _report_escape_baseline(terminalreporter):
             terminalreporter.write_line(f"    - {relfile}  {function}  {coercion}")
 
 
-def _report_escape_baseline_dropped(terminalreporter):
-    """
-    After a baseline rewrite, warn loudly about any entries the rewrite
-    dropped (present in the old file, not observed this run). On a full-suite
-    run dropping stale entries is the point of a refresh, but on a subset run
-    the drop just means those tests never ran -- either way it must be
-    visible, not a silent shrink of the ratchet.
-    """
-    if not WRITE_BASELINE or not _BASELINE_DROPPED:
-        return
-
-    terminalreporter.section("ccdproc array-API escape baseline (rewritten)")
-    terminalreporter.write_line(
-        f"WARNING: rewrite DROPPED {len(_BASELINE_DROPPED)} entr"
-        f"{'y' if len(_BASELINE_DROPPED) == 1 else 'ies'} present in the old "
-        "baseline but not observed this run:",
-        red=True,
-        bold=True,
-    )
-    for relfile, function, coercion in _BASELINE_DROPPED:
-        terminalreporter.write_line(f"    - {relfile}  {function}  {coercion}")
-    terminalreporter.write_line(
-        "If this was not a full-suite run these entries were dropped only "
-        "because their tests never ran -- restore the file (git checkout) "
-        "and regenerate from a full run."
-    )
-
-
 def _xdist_active(config):
     """
     True when pytest-xdist is about to run the tests in worker processes.
     ``_ESCAPE_LOG_COUNTS`` is a per-process global: under ``pytest -n`` the
     workers do the tallying and the controller process (where sessionfinish
-    runs) sees an empty tally, so write mode would truncate the baseline and
-    enforce mode would pass without checking anything.
+    runs) sees an empty tally, so write mode would add nothing and enforce
+    mode would pass without checking anything. Also true inside a worker,
+    the only process that loads a conftest registered during collection.
     """
+    if hasattr(config, "workerinput"):  # already inside an xdist worker
+        return True
     if not config.pluginmanager.hasplugin("xdist"):
         return False
     try:
@@ -485,31 +415,30 @@ def _xdist_active(config):
     return bool(numprocesses)
 
 
-def pytest_sessionstart(session):
+def check_usage(config):
     """
-    Fail fast on unusable configurations. Both baseline modes read the
-    escape sites tallied by the live logger in ``conftest.py``, which only
-    runs when CCDPROC_LOG_ARRAY_ESCAPES is truthy. Without it, write mode
-    would observe nothing and truncate the baseline, and enforce mode would
-    vacuously pass -- so reject either combination before any test runs.
-    The same failure modes occur under pytest-xdist (see ``_xdist_active``),
-    so both modes are rejected there too.
+    Reject baseline-mode settings that cannot work, before any test runs.
+
+    Notes
+    -----
+    Called from ``pytest_configure`` because, unlike ``pytest_sessionstart``,
+    pytest also calls it for a conftest registered after the session has
+    started (a ``--pyargs`` run from outside the source tree).
     """
-    if (WRITE_BASELINE or ENFORCE_BASELINE) and _xdist_active(session.config):
+    if (WRITE_BASELINE or ENFORCE_BASELINE) and _xdist_active(config):
         raise pytest.UsageError(
             "CCDPROC_WRITE_ESCAPE_BASELINE / CCDPROC_ENFORCE_ESCAPE_BASELINE "
             "cannot run under pytest-xdist: escape tallies live in each "
-            "worker process and never reach the controller, so the baseline "
-            "would be truncated or enforcement would pass vacuously. Re-run "
+            "worker process and never reach the controller, so write mode "
+            "would add nothing and enforcement would pass vacuously. Re-run "
             "without -n (or with -n0)."
         )
     if WRITE_BASELINE and not LOG_ESCAPES:
         raise pytest.UsageError(
             "CCDPROC_WRITE_ESCAPE_BASELINE=1 requires the escape logger: "
             "without CCDPROC_LOG_ARRAY_ESCAPES=1 no escapes are observed and "
-            "the baseline would be wiped. Set CCDPROC_LOG_ARRAY_ESCAPES=1 and "
-            "a non-numpy CCDPROC_ARRAY_LIBRARY (e.g. dask) and run the full "
-            "test suite."
+            "nothing would be added. Set CCDPROC_LOG_ARRAY_ESCAPES=1 and a "
+            "non-numpy CCDPROC_ARRAY_LIBRARY (e.g. dask)."
         )
     if ENFORCE_BASELINE and not LOG_ESCAPES:
         raise pytest.UsageError(
@@ -523,12 +452,11 @@ def pytest_sessionstart(session):
 
 def pytest_sessionfinish(session, exitstatus):
     """
-    Baseline ratchet regeneration / enforcement.
+    Baseline ratchet update / enforcement.
 
-    In write mode (CCDPROC_WRITE_ESCAPE_BASELINE) the baseline file is
-    rewritten from the escapes observed this run (refusing, with a
-    UsageError, to truncate it if nothing was observed). In enforce mode
-    (CCDPROC_ENFORCE_ESCAPE_BASELINE) the session exit status is forced
+    In write mode (CCDPROC_WRITE_ESCAPE_BASELINE) the escapes observed this
+    run that are not yet in the baseline file are added to it. In enforce
+    mode (CCDPROC_ENFORCE_ESCAPE_BASELINE) the session exit status is forced
     nonzero when a new library escape appeared, so CI fails on a regression.
     A pre-existing nonzero status (real test failures) is left untouched.
     """
