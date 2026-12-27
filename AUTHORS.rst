@@ -48,6 +48,7 @@ Alphabetical list of code contributors
 * Kelvin Lee (@laserkelvin)
 * Pey Lian Lim (@pllim)
 * James McCormac (@jmccormac01)
+* Jesse Michelsen (@jmichelsen)
 * Abigale Moen (@AbigaleMoen)
 * Evelyn Montes Sobal (@EvelynMS1)
 * Stefan Nelson (@stefannelson)
