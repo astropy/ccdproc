@@ -16,10 +16,6 @@ import pytest
 try:
     # When the pytest_astropy_header package is installed
     from pytest_astropy_header.display import PYTEST_HEADER_MODULES, TESTED_VERSIONS
-
-    def pytest_configure(config):
-        config.option.astropy_header = True
-
 except ImportError:
     PYTEST_HEADER_MODULES = {}
     TESTED_VERSIONS = {}
@@ -27,15 +23,25 @@ except ImportError:
 
 from .tests._escape_triage import (
     _env_truthy,
+    check_usage,
     pytest_runtest_makereport,  # noqa: F401 pytest hook, used via attribute lookup
     pytest_sessionfinish,  # noqa: F401 pytest hook, used via attribute lookup
-    pytest_sessionstart,  # noqa: F401 pytest hook, used via attribute lookup
     pytest_terminal_summary,  # noqa: F401 pytest hook, used via attribute lookup
     record_escape_log,
 )
 from .tests.pytest_fixtures import (
     triage_setup,  # noqa: F401 this is used in tests
 )
+
+
+def pytest_configure(config):
+    """
+    Switch on the astropy test header and check the escape-tooling settings.
+    """
+    # Has no effect if pytest_astropy_header is not installed.
+    config.option.astropy_header = True
+    check_usage(config)
+
 
 # This is to figure out ccdproc version, rather than using Astropy's
 try:
