@@ -406,13 +406,7 @@ def _xdist_active(config):
     """
     if hasattr(config, "workerinput"):  # already inside an xdist worker
         return True
-    if not config.pluginmanager.hasplugin("xdist"):
-        return False
-    try:
-        numprocesses = config.getoption("numprocesses", None)
-    except (KeyError, ValueError):
-        return False
-    return bool(numprocesses)
+    return config.getoption("dist", "no") != "no" and bool(config.getoption("tx", None))
 
 
 def check_usage(config):

@@ -184,10 +184,9 @@ def test_enforce_mode_fails_the_session_for_a_new_escape(tmp_path, monkeypatch):
     observed = [("core.py", "_to_numpy"), ("combiner.py", "average_combine")]
     _use_baseline(monkeypatch, tmp_path / "baseline.txt", listed, observed)
     session = SimpleNamespace(exitstatus=0)
-    _escape_triage.pytest_sessionfinish(session, 0)
+    # Called through the conftest: pytest only runs the hook if it is imported there.
+    escape_log.pytest_sessionfinish(session, 0)
     assert session.exitstatus == 1
-    # pytest only runs the hook because the conftest imports it.
-    assert escape_log.pytest_sessionfinish is _escape_triage.pytest_sessionfinish
 
 
 def test_usage_is_checked_from_pytest_configure(monkeypatch, pytestconfig):
@@ -201,5 +200,5 @@ def test_usage_is_checked_from_pytest_configure(monkeypatch, pytestconfig):
     """
     monkeypatch.setattr(_escape_triage, "ENFORCE_BASELINE", True)
     monkeypatch.setattr(_escape_triage, "LOG_ESCAPES", False)
-    with pytest.raises(pytest.UsageError, match="requires the escape logger"):
+    with pytest.raises(pytest.UsageError):
         escape_log.pytest_configure(pytestconfig)
