@@ -7,8 +7,7 @@ import pytest
 from astropy.nddata import StdDevUncertainty
 from astropy.utils.exceptions import AstropyDeprecationWarning
 
-from ccdproc.conftest import testing_array_library as xp
-from ccdproc.core import rebin
+from ccdproc.core import _to_numpy, rebin
 from ccdproc.tests.pytest_fixtures import ccd_data as ccd_data_func
 
 
@@ -68,22 +67,13 @@ def test_rebin_smaller():
     "mask_data, uncertainty",
     [
         (False, False),
-        pytest.param(
-            True,
-            True,
-            marks=pytest.mark.backend_xfail(
-                "array-api-strict",
-                reason="astropy's CCDData.mask setter coerces the mask with "
-                "np.asarray, which fails for an array-api-strict array on "
-                "the non-default device",
-            ),
-        ),
+        (True, True),
     ],
 )
 def test_rebin_ccddata(mask_data, uncertainty):
     ccd_data = ccd_data_func(data_size=10)
     if mask_data:
-        ccd_data.mask = xp.zeros_like(ccd_data.data)
+        ccd_data.mask = np.zeros(ccd_data.shape, dtype=bool)
     if uncertainty:
         err = np.random.default_rng().normal(size=ccd_data.shape)
         ccd_data.uncertainty = StdDevUncertainty(err)
@@ -112,7 +102,7 @@ def test_rebin_does_not_change_input():
             if "does not support this method of rebinning" in str(e):
                 pytest.skip("Rebinning not supported for this data type")
 
-    np.testing.assert_allclose(original.data, ccd_data.data)
+    np.testing.assert_allclose(_to_numpy(original.data), _to_numpy(ccd_data.data))
     assert original.unit == ccd_data.unit
 
 
