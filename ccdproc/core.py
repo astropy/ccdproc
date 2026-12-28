@@ -1970,8 +1970,12 @@ def wcs_project(ccd, target_wcs, target_shape=None, order="bilinear"):
     # whatever it was given as, including an array-API array that supports
     # neither (array-api-strict has no ``len``). ``operator.index`` is used
     # rather than ``int`` so that a non-integer element, such as a float,
-    # still raises ``TypeError`` instead of being silently truncated.
-    target_shape = tuple(operator.index(size) for size in target_shape)
+    # still raises ``TypeError`` instead of being silently truncated. Array
+    # elements go through NumPy first because CuPy arrays have no ``__index__``.
+    target_shape = tuple(
+        operator.index(_to_numpy(size) if _is_array(size) else size)
+        for size in target_shape
+    )
 
     # reproject is numpy-only, so the copy to the host is made explicitly
     # here and every result is converted back below.
@@ -3309,6 +3313,10 @@ def _cosmicray_median_array(data, in_mask, error_image, thresh, mbox, gbox, rbox
         # A NumPy float64 is a float, but not every array library accepts
         # one as an operand (array-api-strict does not); a Python float
         # works with all of them.
+        error_image = float(error_image)
+    elif isinstance(error_image, np.ndarray) and error_image.ndim == 0:
+        # Also one error level for every pixel. CuPy accepts NumPy scalars
+        # as operands but not NumPy arrays, even 0-d ones.
         error_image = float(error_image)
     elif not _is_array(error_image):
         raise TypeError("error_image is not a float or ndarray.")
