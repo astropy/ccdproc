@@ -209,8 +209,9 @@ def _sigma_clip_mask(
         Data to clip.
     sigma_lower, sigma_upper : float or None, optional
         Number of deviations below/above the center beyond which a value is
-        clipped. As in astropy, ``None`` and ``0`` mean ``3``. Default is
-        ``3``.
+        clipped. As in astropy, ``None`` and ``0`` mean ``3``. A negative
+        value is used as-is rather than converted with ``abs()``. Default
+        is ``3``.
     axis : int, tuple of int, list of int or None, optional
         Axis or axes along which the center and deviation are computed.
         ``None`` computes them over the whole array. Default is ``0``.
@@ -703,17 +704,19 @@ class Combiner:
 
         Parameters
         ----------
-        low_thresh : positive float or None, optional
-            Threshold for rejecting pixels that deviate below the baseline
-            value. If None, it is treated as 3, as
-            :func:`~astropy.stats.sigma_clip` does.
-            Default is 3.
+        low_thresh : float or None, optional
+            Number of deviations below the baseline beyond which a pixel
+            is rejected. As in :func:`~astropy.stats.sigma_clip`,
+            ``None`` and ``0`` are treated as 3. A negative value is
+            passed through unchanged rather than converted with
+            ``abs()``. Default is 3.
 
-        high_thresh : positive float or None, optional
-            Threshold for rejecting pixels that deviate above the baseline
-            value. If None, it is treated as 3, as
-            :func:`~astropy.stats.sigma_clip` does.
-            Default is 3.
+        high_thresh : float or None, optional
+            Number of deviations above the baseline beyond which a pixel
+            is rejected. As in :func:`~astropy.stats.sigma_clip`,
+            ``None`` and ``0`` are treated as 3. A negative value is
+            passed through unchanged rather than converted with
+            ``abs()``. Default is 3.
 
         func : {'median', 'mean'} or callable, optional
             The statistic or callable function/object used to compute
@@ -1364,8 +1367,8 @@ def combine(
         Parameters below are valid only when sigma_clip is set to True. See
         :meth:`Combiner.sigma_clipping` for the parameter description.
 
-        - ``sigma_clip_low_thresh`` : positive float or None, optional
-        - ``sigma_clip_high_thresh`` : positive float or None, optional
+        - ``sigma_clip_low_thresh`` : float or None, optional
+        - ``sigma_clip_high_thresh`` : float or None, optional
         - ``sigma_clip_func`` : function, optional
         - ``sigma_clip_dev_func`` : function, optional
 

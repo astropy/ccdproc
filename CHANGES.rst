@@ -119,6 +119,10 @@ Other Changes and Additions
   to the newest numpy by a test dependency (jax). [#1031]
 - ``subtract_dark``'s exposure time scaling arguments are no longer required
   when they are not used (i.e., when ``scale=False``). [#1045]
+- Document that ``Combiner.sigma_clipping`` treats a ``low_thresh`` or
+  ``high_thresh`` of ``None`` or ``0`` as 3, and that a negative
+  threshold is passed through unchanged rather than converted with
+  ``abs()``. [#1002]
 
 Bug Fixes
 ^^^^^^^^^
