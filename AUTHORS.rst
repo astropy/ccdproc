@@ -32,6 +32,7 @@ Alphabetical list of code contributors
 * Christoph Deil (@cdeil)
 * Clément M.T. Robert (@neutrinoceros)
 * Timothy P. Ellsworth-Bowers (@tbowers7)
+* Ahmed Elshazlly (@ahmedmshazly)
 * Allison Eto (@altair-above)
 * Forrest Gasdia (@fgasdia)
 * Caden Gobat (@cgobat)

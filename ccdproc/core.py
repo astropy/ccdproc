@@ -1319,10 +1319,20 @@ def subtract_overscan(
     if overscan_axis is None:
         overscan_axis = 0 if overscan.shape[1] > overscan.shape[0] else 1
 
+    # Promote an integer or boolean overscan to the namespace's default
+    # real floating dtype before reducing it: the array API standard
+    # allows the mean only of floating data, and the median fallback
+    # promotes the same way, so both paths reduce to the same dtype
+    # (#1034). Floating data, including float32, passes through unchanged.
+    overscan_data = overscan.data
+    if xp.isdtype(overscan_data.dtype, ("integral", "bool")):
+        overscan_data = _promote_to_real(
+            overscan_data, xp, array_api_compat.device(overscan_data)
+        )
     if median:
-        oscan = _median_fallback(overscan.data, overscan_axis, xp=xp)
+        oscan = _median_fallback(overscan_data, overscan_axis, xp=xp)
     else:
-        oscan = xp.mean(overscan.data, axis=overscan_axis)
+        oscan = xp.mean(overscan_data, axis=overscan_axis)
 
     if model is not None:
         # astropy.modeling is numpy-only, so the copy to the host is made
@@ -1350,8 +1360,15 @@ def subtract_overscan(
 
     subtracted = _copy_ccddata(ccd)
 
-    # subtract the overscan
-    subtracted.data = ccd.data - oscan
+    # Subtract the overscan. Integer or boolean data are first cast to the
+    # reduced overscan's floating dtype, because the array API standard
+    # does not promote integer and floating arrays together (#1034); the
+    # result then has the dtype the mean or median path already gave on
+    # NumPy. Floating data keep the usual promotion with the overscan.
+    data = ccd.data
+    if xp.isdtype(data.dtype, ("integral", "bool")):
+        data = xp.astype(data, oscan.dtype)
+    subtracted.data = data - oscan
     return subtracted
 
 
@@ -2927,7 +2944,16 @@ def cosmicray_lacosmic(
                     dtype=xp.result_type(nccd.uncertainty.array.dtype, xp.float32),
                     device=array_api_compat.device(_ccd.data),
                 )
-                gain_corrected = _ccd.multiply(
+                # Only the scaled uncertainty is kept from this multiply;
+                # the cleaned data replace the data below. Integer or
+                # boolean data are cast to the gain's floating dtype first,
+                # because the array API standard does not promote integer
+                # and floating arrays together (#1034).
+                to_scale = _ccd
+                if xp.isdtype(_ccd.data.dtype, ("integral", "bool")):
+                    to_scale = _ccd.copy()
+                    to_scale.data = xp.astype(_ccd.data, gain_value.dtype)
+                gain_corrected = to_scale.multiply(
                     gain_value, xp=xp, handle_mask=xp.logical_or
                 )
                 nccd.uncertainty = gain_corrected.uncertainty
