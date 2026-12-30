@@ -173,8 +173,9 @@ def _to_numpy(arr):
     CuPy arrays are copied with ``.get()`` instead, because CuPy's default
     device is the GPU and it refuses ``np.asarray``.
     """
-    if array_api_compat.is_cupy_array(arr):
+    if array_api_compat.is_cupy_array(arr):  # pragma: no cover
         # CuPy refuses np.asarray; .get() is its explicit device-to-host copy.
+        # Not covered because no CI job has a GPU.
         return arr.get()
     xp = array_api_compat.array_namespace(arr)
     default_device = xp.__array_namespace_info__().default_device()
