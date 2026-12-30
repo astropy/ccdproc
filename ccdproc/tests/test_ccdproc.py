@@ -19,7 +19,6 @@ from astropy.nddata import (
 from astropy.stats import mad_std, median_absolute_deviation
 from astropy.units.quantity import Quantity
 from astropy.utils.exceptions import AstropyUserWarning
-from astropy.wcs import WCS
 from numpy import array as np_array
 from numpy import asarray as np_asarray
 from numpy import float32 as np_float32
@@ -615,13 +614,7 @@ def test_trim_image_no_section():
 
 def test_trim_with_wcs_alters_wcs():
     ccd_data = ccd_data_func()
-    # WCS construction example pulled form astropy.wcs docs
-    wcs = WCS(naxis=2)
-    wcs.wcs.crpix = xp.asarray(ccd_data.shape, dtype=xp.float64) / 2
-    wcs.wcs.cdelt = xp.asarray([-0.066667, 0.066667])
-    wcs.wcs.crval = [0, -90]
-    wcs.wcs.ctype = ["RA---AIR", "DEC--AIR"]
-    wcs.wcs.set_pv([(2, 1, 45.0)])
+    wcs = wcs_for_testing(ccd_data.shape)
     ccd_wcs = CCDData(ccd_data, wcs=wcs)
     # The trim below should subtract 10 from the 2nd element of crpix.
     # (Second element because the FITS convention for index ordering is
@@ -787,9 +780,10 @@ def test_subtract_dark_fails():
 
 @pytest.mark.backend_xfail(
     "array-api-strict",
-    reason="astropy's arithmetic mixin builds the Quantity with "
-    "``data << unit``, and array-api-strict rejects the astropy unit "
-    "operand (astropy is not array-API aware, see #936)",
+    "cupy",
+    reason="astropy's arithmetic mixin builds a Quantity from the data: "
+    "array-api-strict rejects the astropy unit operand, and CuPy refuses the "
+    "implicit conversion to NumPy (astropy is not array-API aware, see #936)",
 )
 def test_unit_mismatch_behaves_as_expected():
     ccd_data = ccd_data_func()
@@ -1151,7 +1145,7 @@ def test_block_average():
         data,
         unit="adu",
         meta={"testkw": 1},
-        mask=xp.zeros((4, 4), dtype=xp.bool),
+        mask=np_zeros((4, 4), dtype=bool),
         uncertainty=StdDevUncertainty(xp.ones((4, 4))),
     )
 
@@ -1191,7 +1185,7 @@ def test_block_replicate():
         xp.ones((4, 4)),
         unit="adu",
         meta={"testkw": 1},
-        mask=xp.zeros((4, 4), dtype=xp.bool),
+        mask=np_zeros((4, 4), dtype=bool),
         uncertainty=StdDevUncertainty(xp.ones((4, 4))),
     )
     with pytest.warns(AstropyUserWarning) as w:

@@ -306,7 +306,7 @@ def test_combiner_mask():
     data = xp.zeros((10, 10))
     data = xpx.at(data)[5, 5].set(1)
     mask = data == 0
-    ccd = CCDData(data, unit=u.adu, mask=mask)
+    ccd = CCDData(data, unit=u.adu, mask=_to_numpy(mask))
     ccd_list = [ccd, ccd, ccd]
     c = Combiner(ccd_list)
     assert c._data_arr.shape == (3, 10, 10)
@@ -388,7 +388,7 @@ def test_combine_scale_callable_returning_backend_scalar():
         for i in (1, 2, 4)
     ]
     result = combine(ccds, method="average", scale=lambda arr: 1 / xp.mean(arr))
-    assert_allclose(np.asarray(result.data), 1.0)
+    assert_allclose(_to_numpy(result.data), 1.0)
 
 
 def test_weights():
@@ -440,7 +440,7 @@ def test_pixelwise_weights():
 def test_combine_weighted_average_with_mask():
     mask = xp.asarray([[True, False], [False, False]])
     ccd_list = [
-        CCDData(xp.asarray([[1, 2], [3, 4]]), unit=u.adu, mask=mask),
+        CCDData(xp.asarray([[1, 2], [3, 4]]), unit=u.adu, mask=_to_numpy(mask)),
         CCDData(xp.asarray([[10, 20], [30, 40]]), unit=u.adu),
     ]
 
@@ -457,7 +457,7 @@ def test_combine_weighted_average_with_mask():
 def test_combiner_weighted_average_with_mask_by_pixel():
     mask = xp.asarray([[True, False], [False, False]])
     ccd_list = [
-        CCDData(xp.asarray([[1, 2], [3, 4]]), unit=u.adu, mask=mask),
+        CCDData(xp.asarray([[1, 2], [3, 4]]), unit=u.adu, mask=_to_numpy(mask)),
         CCDData(xp.asarray([[10, 20], [30, 40]]), unit=u.adu),
     ]
     combiner = Combiner(ccd_list)
@@ -493,7 +493,7 @@ def test_combiner_weighted_average_with_clipping():
 def test_combiner_weighted_average_preserves_custom_scale_func():
     mask = xp.asarray([[True, False]])
     ccd_list = [
-        CCDData(xp.asarray([[1, 2]]), unit=u.adu, mask=mask),
+        CCDData(xp.asarray([[1, 2]]), unit=u.adu, mask=_to_numpy(mask)),
         CCDData(xp.asarray([[10, 20]]), unit=u.adu),
     ]
     combiner = Combiner(ccd_list)
@@ -514,8 +514,8 @@ def test_combiner_weighted_average_preserves_custom_scale_func():
 def test_combiner_weighted_average_fully_masked():
     mask = xp.ones((1, 1), dtype=xp.bool)
     ccd_list = [
-        CCDData(xp.ones((1, 1)), unit=u.adu, mask=mask),
-        CCDData(xp.ones((1, 1)), unit=u.adu, mask=mask),
+        CCDData(xp.ones((1, 1)), unit=u.adu, mask=_to_numpy(mask)),
+        CCDData(xp.ones((1, 1)), unit=u.adu, mask=_to_numpy(mask)),
     ]
     combiner = Combiner(ccd_list)
     combiner.weights = xp.asarray([1, 2])
@@ -696,7 +696,7 @@ def test_combiner_sum_weighted_by_pixel():
 def test_combiner_sum_weighted_with_mask():
     mask = xp.asarray([[True, False]])
     ccd_list = [
-        CCDData(xp.asarray([[1, 2]]), unit=u.adu, mask=mask),
+        CCDData(xp.asarray([[1, 2]]), unit=u.adu, mask=_to_numpy(mask)),
         CCDData(xp.asarray([[10, 20]]), unit=u.adu),
     ]
     combiner = Combiner(ccd_list)
@@ -719,7 +719,7 @@ def test_combiner_mask_average():
     data = xp.zeros((10, 10))
     data = xpx.at(data)[5, 5].set(1)
     mask = data == 0
-    ccd = CCDData(data, unit=u.adu, mask=mask)
+    ccd = CCDData(data, unit=u.adu, mask=_to_numpy(mask))
     ccd_list = [ccd, ccd, ccd]
     c = Combiner(ccd_list)
 
@@ -786,7 +786,7 @@ def test_combiner_mask_median():
     data = xp.zeros((10, 10))
     data = xpx.at(data)[5, 5].set(1)
     mask = data == 0
-    ccd = CCDData(data, unit=u.adu, mask=mask)
+    ccd = CCDData(data, unit=u.adu, mask=_to_numpy(mask))
     ccd_list = [ccd, ccd, ccd]
     c = Combiner(ccd_list)
     ccd = c.median_combine()
@@ -804,7 +804,7 @@ def test_combiner_mask_sum():
     data = xp.zeros((10, 10))
     data = xpx.at(data)[5, 5].set(1)
     mask = data == 0
-    ccd = CCDData(data, unit=u.adu, mask=mask)
+    ccd = CCDData(data, unit=u.adu, mask=_to_numpy(mask))
     ccd_list = [ccd, ccd, ccd]
     c = Combiner(ccd_list)
     ccd = c.sum_combine()
@@ -992,7 +992,7 @@ def test_calculate_size_of_image(dtype, element_size):
     ccd = CCDData(
         xp.zeros((7, 5), dtype=dtype),
         unit=u.adu,
-        mask=xp.zeros((7, 5), dtype=xp.bool),
+        mask=np.zeros((7, 5), dtype=bool),
     )
     # data (element_size bytes) plus bool mask (1 byte)
     assert _calculate_size_of_image(ccd) == 7 * 5 * (element_size + 1)
@@ -1139,11 +1139,9 @@ def test_combine_ccd_with_uncertainty_and_mask_from_fits(scale, tmp_path):
     ccd_data = create_deviation(
         ccd_data, gain=1.0 * u.electron / u.adu, readnoise=5 * u.electron
     )
-    # create_deviation keeps the mask in the data's namespace, and astropy's
-    # FITS writer can only save a NumPy mask.
-    ccd_data.mask = _to_numpy(ccd_data.mask)
+    # astropy's FITS writer can only save NumPy arrays.
     fits_with_uncertainty = tmp_path / "test.fits"
-    ccd_data.write(fits_with_uncertainty)
+    numpy_ccddata(ccd_data).write(fits_with_uncertainty)
 
     ccd2 = combine(
         [fits_with_uncertainty] * 3,
@@ -1223,7 +1221,7 @@ def test_combine_overwrite_output(tmp_path):
     ccd_times_2 = CCDData(ccd.data * 2, unit=ccd.unit)
 
     # Make sure we have a file to overwrite
-    ccd.write(output_file)
+    numpy_ccddata(ccd).write(output_file)
     # Test that overwrite does NOT happen by default
     with pytest.raises(OSError, match="fake.fits already exists"):
         res = combine([ccd, ccd_times_2], output_file=str(output_file))
@@ -1267,7 +1265,7 @@ def test_combiner_uncertainty_average():
 def test_combiner_uncertainty_average_mask():
     mask = xp.zeros((10, 10), dtype=xp.bool)
     mask = xpx.at(mask)[5, 5].set(True)
-    ccd_with_mask = CCDData(xp.ones((10, 10)), unit=u.adu, mask=mask)
+    ccd_with_mask = CCDData(xp.ones((10, 10)), unit=u.adu, mask=_to_numpy(mask))
     ccd_list = [
         ccd_with_mask,
         CCDData(xp.ones((10, 10)) * 2, unit=u.adu),
@@ -1290,7 +1288,7 @@ def test_combiner_uncertainty_median_mask():
     mad_to_sigma = 1.482602218505602
     mask = xp.zeros((10, 10), dtype=xp.bool)
     mask = xpx.at(mask)[5, 5].set(True)
-    ccd_with_mask = CCDData(xp.ones((10, 10)), unit=u.adu, mask=mask)
+    ccd_with_mask = CCDData(xp.ones((10, 10)), unit=u.adu, mask=_to_numpy(mask))
     ccd_list = [
         ccd_with_mask,
         CCDData(xp.ones((10, 10)) * 2, unit=u.adu),
@@ -1315,7 +1313,7 @@ def test_combiner_uncertainty_median_mask():
 def test_combiner_uncertainty_sum_mask():
     mask = xp.zeros((10, 10), dtype=xp.bool)
     mask = xpx.at(mask)[5, 5].set(True)
-    ccd_with_mask = CCDData(xp.ones((10, 10)), unit=u.adu, mask=mask)
+    ccd_with_mask = CCDData(xp.ones((10, 10)), unit=u.adu, mask=_to_numpy(mask))
     ccd_list = [
         ccd_with_mask,
         CCDData(xp.ones((10, 10)) * 2, unit=u.adu),
@@ -1622,7 +1620,7 @@ def test_user_supplied_combine_func_that_relies_on_masks(comb_func):
     data = xp.ones((10, 10))
     data = xpx.at(data)[5, 5].set(2)
     mask = data == 2
-    ccd = CCDData(data, unit=u.adu, mask=mask)
+    ccd = CCDData(data, unit=u.adu, mask=_to_numpy(mask))
     # Same, but no mask
     ccd2 = CCDData(data, unit=u.adu)
 

@@ -238,6 +238,9 @@ def test_ccd_process_bad_pixel_mask_on_unreadable_device_raises():
     IS_NUMPY or ON_NUMPY_UNREADABLE_DEVICE,
     reason="needs a non-NumPy mask that NumPy can read",
 )
+@pytest.mark.backend_skip(
+    "cupy", reason="CuPy refuses to convert its arrays to NumPy implicitly"
+)
 def test_ccd_process_converts_bad_pixel_mask_to_data_namespace():
     """
     A bad-pixel mask from another namespace that can be converted is

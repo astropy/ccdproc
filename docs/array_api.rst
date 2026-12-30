@@ -246,11 +246,6 @@ Floating data also keeps its dtype, whatever dtype the library works in
 (``float64`` for `reproject`_ and `astropy.modeling`, ``float32`` for
 `astroscrappy`_); integer data comes back in a floating dtype.
 
-This copy does not work for `CuPy`_ arrays yet: `CuPy`_ refuses the implicit
-conversion to `numpy`_ that it relies on, so these three functions, and
-``combine`` with an ``output_file``, fail on `CuPy`_ input. This is tracked
-in `issue #1021 <https://github.com/astropy/ccdproc/issues/1021>`_.
-
 Because that round trip can be expensive -- it computes a lazy `dask`_
 array, or moves data off a GPU and back -- each of these functions warns
 once per call site with a ``HostCopyWarning``, naming the function that
