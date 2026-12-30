@@ -16,6 +16,7 @@ import inspect
 import warnings
 
 import array_api_compat
+import array_api_extra as xpx
 import numpy as np
 import pytest
 from astropy import units as u
@@ -519,21 +520,28 @@ def test_subtract_overscan_integer_data(dtype, median):
     The array API standard allows the mean only of floating data and does
     not promote integer and floating arrays together, so both the mean
     and the median path used to raise ``TypeError`` on array-api-strict.
-    The result is floating, in the dtype the plain mean path gives.
+    The result matches the dtype and values obtained when the same image
+    is supplied as floating point.
     """
     ccd = ccd_data_func(
         data_size=DATA_SIZE, data_mean=1000.0, data_scale=10.0, dtype=dtype
     )
     overscan = ccd[:, :5]
 
-    result = subtract_overscan(
-        ccd, overscan=overscan, overscan_axis=1, median=median
+    result = subtract_overscan(ccd, overscan=overscan, overscan_axis=1, median=median)
+
+    float_dtype = xp.__array_namespace_info__().default_dtypes(
+        device=array_api_compat.device(ccd.data)
+    )["real floating"]
+    ccd_float = CCDData(xp.astype(ccd.data, float_dtype), unit=ccd.unit)
+    expected = subtract_overscan(
+        ccd_float, overscan=ccd_float[:, :5], overscan_axis=1, median=median
     )
-    plain = subtract_overscan(ccd, overscan=overscan, overscan_axis=1)
 
     assert xp.isdtype(result.data.dtype, "real floating")
-    assert result.data.dtype == plain.data.dtype
+    assert result.data.dtype == expected.data.dtype
     assert bool(xp.all(xp.isfinite(result.data)))
+    assert bool(xp.all(xpx.isclose(result.data, expected.data)))
 
 
 @pytest.mark.parametrize(
