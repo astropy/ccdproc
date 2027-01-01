@@ -3254,6 +3254,10 @@ def cosmicray_median(ccd, error_image=None, thresh=5, mbox=11, gbox=0, rbox=0):
         # set up the error image
         if error_image is None and ccd.uncertainty is not None:
             error_image = ccd.uncertainty.array
+            if isinstance(error_image, np.ndarray):
+                # Not every array library accepts a NumPy operand, and JAX
+                # rejects the big-endian arrays read from a FITS file.
+                error_image = _from_numpy(_native_numpy(error_image), like=ccd.data)
         # Only an error map has to match the data. A scalar is one error
         # level for every pixel, and None (no uncertainty either) leaves
         # the noise estimate to _cosmicray_median_array.

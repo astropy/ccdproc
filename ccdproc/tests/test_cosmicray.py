@@ -519,6 +519,27 @@ def test_cosmicray_median_keeps_unknown_uncertainty():
     assert count_true(nccd.mask) == NCRAYS
 
 
+@pytest.mark.parametrize("dtype", ["=f8", ">f8"])
+def test_cosmicray_median_numpy_uncertainty(dtype):
+    """
+    An uncertainty that is a NumPy array is used as the error image whatever
+    the array library of the data, and is returned unchanged.
+
+    Notes
+    -----
+    Arrays read from a FITS file are big-endian, hence ``>f8``.
+    """
+    data = _data_with_cosmic_rays()
+    noise = np.full(data.shape, DATA_SCALE, dtype=dtype)
+    ccd = CCDData(data, unit=u.adu, uncertainty=StdDevUncertainty(noise))
+
+    nccd = cosmicray_median(ccd, thresh=5, mbox=11)
+
+    assert count_true(nccd.mask) == NCRAYS
+    assert isinstance(nccd.uncertainty.array, np.ndarray)
+    np.testing.assert_array_equal(nccd.uncertainty.array, noise)
+
+
 def test_cosmicray_median_keeps_uncertainty_unit():
     """
     The uncertainty of the result keeps its own unit when that differs from

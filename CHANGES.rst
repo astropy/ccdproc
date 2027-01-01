@@ -123,6 +123,11 @@ Other Changes and Additions
 Bug Fixes
 ^^^^^^^^^
 
+- ``cosmicray_median`` now accepts a ``CCDData`` whose uncertainty is a NumPy
+  array when its data come from another array library, including the
+  big-endian arrays read from a FITS file. ``array-api-strict`` raised
+  ``TypeError`` for any NumPy uncertainty, and JAX for a big-endian one.
+  [#1055]
 - Masks set by ``ccdproc`` functions, except the deprecated ``rebin``, now
   follow the array library and device of the data, with their shape checked;
   a mask that cannot, such as a CuPy mask with NumPy data, raises. For masked
