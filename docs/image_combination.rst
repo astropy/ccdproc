@@ -272,3 +272,45 @@ Then, combine the images as described above for any set of images:
     >>> stacked_image = combiner.average_combine()  # doctest: +IGNORE_WARNINGS
 
 .. _reproject project: http://reproject.readthedocs.io/
+
+Keep the full extent of offset images
+-------------------------------------
+
+By default, `~ccdproc.wcs_project` uses the input image shape. If two
+exposures cover different parts of the sky, using the same WCS alone can
+therefore crop the mosaic. Compute both the WCS and the shape from all the
+images, then pass the shape as ``target_shape`` for each exposure.
+
+For example, take two ten-pixel-wide images offset by four pixels:
+
+    >>> from astropy.nddata import CCDData
+    >>> from astropy.wcs import WCS
+    >>> from ccdproc import Combiner, wcs_project
+    >>> from reproject.mosaicking import find_optimal_celestial_wcs
+    >>> import numpy as np
+    >>> wcs = WCS(naxis=2)
+    >>> wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    >>> wcs.wcs.crval = [30, 10]
+    >>> wcs.wcs.cdelt = [-0.001, 0.001]
+    >>> wcs.wcs.crpix = [5, 5]
+    >>> shifted = wcs.deepcopy()
+    >>> shifted.wcs.crpix = [1, 5]
+    >>> images = [CCDData(np.full((10, 10), 2.0), unit="adu", wcs=wcs),
+    ...           CCDData(np.full((10, 10), 6.0), unit="adu", wcs=shifted)]
+
+Use the combined footprint to keep both outer edges:
+
+    >>> grid, shape = find_optimal_celestial_wcs(images)
+    >>> aligned = [wcs_project(image, grid, target_shape=shape)
+    ...            for image in images]  # doctest: +IGNORE_WARNINGS
+    >>> mosaic = Combiner(aligned).average_combine()
+    >>> mosaic.wcs = grid
+    >>> mosaic.shape
+    (10, 14)
+
+The six columns in the overlap contain the mean of both images. On either
+side only one image contributes, because pixels outside each exposure are
+masked:
+
+    >>> np.allclose(mosaic.data[5], [2] * 4 + [4] * 6 + [6] * 4)
+    True
